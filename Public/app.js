@@ -255,6 +255,37 @@ async function handleFoundFormSubmit(event) {
   }
 }
 
+async function hydrateCurrentUser() {
+  const token = getToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(apiUrl("/me"), {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("name");
+      localStorage.removeItem("email");
+      return null;
+    }
+
+    const user = await response.json();
+
+    localStorage.setItem("name", user.name || "");
+    localStorage.setItem("email", user.email || "");
+
+    return user;
+  } catch (error) {
+    console.error("User hydration error:", error);
+    return null;
+  }
+}
+
 async function loadDashboardData() {
   const currentPage = window.location.pathname.split("/").pop();
   if (currentPage !== "dashboard.html") return;
@@ -271,12 +302,19 @@ async function loadDashboardData() {
   const lostItemsContainer = document.getElementById("lostItemsContainer");
 
   try {
-    const storedName = getStoredName();
-    const storedEmail = getStoredEmail();
+    const currentUser = await hydrateCurrentUser();
 
-    if (dashboardUserName) dashboardUserName.textContent = storedName || "User";
-    if (dashboardUserEmail) dashboardUserEmail.textContent = storedEmail || "Not available";
-    if (userNameStat) userNameStat.textContent = storedName || "-";
+    if (!currentUser) {
+      alert("Session expired. Please login again.");
+      window.location.href = "login.html";
+      return;
+    }
+
+    if (dashboardUserName) dashboardUserName.textContent = currentUser.name || "User";
+    if (dashboardUserEmail) dashboardUserEmail.textContent = currentUser.email || "Not available";
+    if (userNameStat) userNameStat.textContent = currentUser.name || "-";
+
+    updateNavbarUser();
 
     const lostRes = await fetch(apiUrl("/user-lost-items"), {
       method: "GET",
